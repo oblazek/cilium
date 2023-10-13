@@ -455,6 +455,10 @@ func (h *HeaderfileWriter) WriteNodeConfig(w io.Writer, cfg *config.Config) erro
 		cDefinesMap["SZN_ALWAYS_PASS"] = "1"
 	}
 
+	if option.Config.IPAM == "calico" {
+		cDefinesMap["DO_SKIP_ICMPV6"] = "1"
+	}
+
 	vlanFilter, err := vlanFilterMacros(nativeDevices)
 	if err != nil {
 		return fmt.Errorf("rendering vlan filter macros: %w", err)

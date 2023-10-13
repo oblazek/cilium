@@ -15,7 +15,9 @@
 #define IS_BPF_LXC 1
 
 #define EFFECTIVE_EP_ID LXC_ID
+#ifdef DO_SKIP_ICMPV6
 #define SKIP_ICMPV6_NS_HANDLING
+#endif
 
 #define EVENT_SOURCE LXC_ID
 
