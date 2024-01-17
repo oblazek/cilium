@@ -528,6 +528,9 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkHidden(option.Restore)
 	option.BindEnv(vp, option.Restore)
 
+	flags.Int(option.RestoreRetries, 1, "Number of retries to validate connector plumbing of an endpoint")
+	option.BindEnv(vp, option.RestoreRetries)
+
 	flags.String(option.SocketPath, defaults.SockPath, "Sets daemon's socket path to listen for connections")
 	option.BindEnv(vp, option.SocketPath)
 
@@ -819,9 +822,14 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkHidden(option.EnableCiliumNodeCRDName)
 	option.BindEnv(vp, option.EnableCiliumNodeCRDName)
 
+<<<<<<< HEAD
 	flags.Bool(option.EnableDatapathPlugins, defaults.EnableDatapathPlugins, "Enable use of datapath plugins and the CiliumDatapathPlugins CRD")
 	flags.MarkHidden(option.EnableDatapathPlugins)
 	option.BindEnv(vp, option.EnableDatapathPlugins)
+=======
+	flags.Bool(option.SZNAlwaysPass, false, "Always return CTX_ACT_OK within send_drop_notify() function")
+	option.BindEnv(vp, option.SZNAlwaysPass)
+>>>>>>> 8d35e15775 (feat: initial openstack support)
 
 	if err := vp.BindPFlags(flags); err != nil {
 		logging.Fatal(logger, "BindPFlags failed", logfields.Error, err)

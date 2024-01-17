@@ -451,6 +451,10 @@ func (h *HeaderfileWriter) WriteNodeConfig(w io.Writer, cfg *config.Config) erro
 
 	cDefinesMap["VTEP_MAP_SIZE"] = fmt.Sprintf("%d", vtep.MaxEntries)
 
+	if option.Config.SZNAlwaysPass {
+		cDefinesMap["SZN_ALWAYS_PASS"] = "1"
+	}
+
 	vlanFilter, err := vlanFilterMacros(nativeDevices)
 	if err != nil {
 		return fmt.Errorf("rendering vlan filter macros: %w", err)

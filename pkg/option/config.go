@@ -319,6 +319,9 @@ const (
 	// Restore restores state, if possible, from previous daemon
 	Restore = "restore"
 
+	// RestoreRetries is the number of retries to validate connector plumbing of endpoint
+	RestoreRetries = "restore-retries"
+
 	// SocketPath sets daemon's socket path to listen for connections
 	SocketPath = "socket-path"
 
@@ -991,6 +994,9 @@ const (
 
 	// EnableDatapathPlugins is the name of the option to enable datapath plugins.
 	EnableDatapathPlugins = "enable-datapath-plugins"
+
+	// Always return CTX_ACT_OK within send_drop_notify() function
+	SZNAlwaysPass = "szn-always-pass"
 )
 
 // Default string arguments
@@ -1227,6 +1233,10 @@ type DaemonConfig struct {
 
 	// RestoreState enables restoring the state from previous running daemons.
 	RestoreState bool
+
+	// RestoreValidationRetries tries to validate x times the endpoint plumbing on failure
+	// with backoff interval
+	RestoreValidationRetries int
 
 	KeepConfig bool // Keep configuration of existing endpoints when starting up.
 
@@ -1887,6 +1897,9 @@ type DaemonConfig struct {
 
 	// Enables datapath plugins features.
 	EnableDatapathPlugins bool
+
+	// Always return CTX_ACT_OK within send_drop_notify() function
+	SZNAlwaysPass bool
 }
 
 var (
@@ -2502,6 +2515,7 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 	c.PreAllocateMaps = vp.GetBool(PreAllocateMapsName)
 	c.ProcFs = vp.GetString(ProcFs)
 	c.RestoreState = vp.GetBool(Restore)
+	c.RestoreValidationRetries = vp.GetInt(RestoreRetries)
 	c.RouteMetric = vp.GetInt(RouteMetric)
 	c.RunDir = vp.GetString(StateDir)
 	c.ExternalEnvoyProxy = vp.GetBool(ExternalEnvoyProxy)
@@ -2854,6 +2868,9 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	// Support failure-mode for policy map overflow
 	c.EnableEndpointLockdownOnPolicyOverflow = vp.GetBool(EnableEndpointLockdownOnPolicyOverflow)
+
+	// Always return CTX_ACT_OK within send_drop_notify() function
+	c.SZNAlwaysPass = vp.GetBool(SZNAlwaysPass)
 
 	// Parse node label patterns
 	nodeLabelPatterns := vp.GetStringSlice(ExcludeNodeLabelPatterns)

@@ -33,7 +33,7 @@
  * messages.
  */
 #ifndef ACTION_UNKNOWN_ICMP6_NS
-#define ACTION_UNKNOWN_ICMP6_NS DROP_UNKNOWN_TARGET
+#define ACTION_UNKNOWN_ICMP6_NS CTX_ACT_OK
 #endif
 
 static __always_inline int icmp6_load_type(struct __ctx_buff *ctx, int l4_off, __u8 *type)
@@ -393,7 +393,7 @@ static __always_inline int __icmp6_handle_ns(struct __ctx_buff *ctx, int nh_off)
 		return icmp6_send_ndisc_adv(ctx, nh_off, &router_mac, false);
 	}
 
-	/* Unknown target address, drop */
+	/* Unknown target address, could be fe80 like, pass to stack */
 	return ACTION_UNKNOWN_ICMP6_NS;
 }
 
@@ -424,12 +424,16 @@ int tail_icmp6_handle_ns(struct __ctx_buff *ctx)
  */
 static __always_inline int icmp6_handle_ns(struct __ctx_buff *ctx, int nh_off,
 					   enum metric_dir direction,
-					   __s8 *ext_err)
+					   __s8 *ext_err __maybe_unused)
 {
 	ctx_store_meta(ctx, 0, nh_off);
 	ctx_store_meta(ctx, 1, direction);
 
+#ifndef SKIP_ICMPV6_NS_HANDLING
 	return tail_call_internal(ctx, CILIUM_CALL_HANDLE_ICMP6_NS, ext_err);
+#else
+	return 0;
+#endif
 }
 
 static __always_inline bool
