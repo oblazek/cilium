@@ -454,7 +454,6 @@ func (ipc *IPCache) upsertLocked(
 			if cidrIdentity, cidrFound := ipc.ipToIdentityCache[cidrClusterStr]; cidrFound {
 				oldHostIP, _ = ipc.getHostIPCacheRLocked(cidrClusterStr)
 				if cidrIdentity.ID != newIdentity.ID || !oldHostIP.Equal(hostIP) {
-					scopedLog.Info("hmm endpoint, cidrFound")
 					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
 						newIdentity.shadowed = true
 						scopedLog.Infof("New endpoint IP: %v with ID: %v is being shadowed by existing identity: %v", ip, newIdentity.ID, cidrIdentity.ID)
