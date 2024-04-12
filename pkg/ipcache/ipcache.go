@@ -16,11 +16,8 @@ import (
 	"github.com/cilium/cilium/pkg/counter"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/cache"
-<<<<<<< HEAD
 	iputil "github.com/cilium/cilium/pkg/ip"
-=======
 	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
->>>>>>> ee99b1868e (fix: identity shadowing behaves differently on different envs)
 	ipcacheTypes "github.com/cilium/cilium/pkg/ipcache/types"
 	"github.com/cilium/cilium/pkg/k8s/synced"
 	"github.com/cilium/cilium/pkg/labels"
