@@ -1,0 +1,74 @@
+stages:
+  - check
+  - build
+
+image: docker.ops.iszn.cz/sklik-devops/ci-scripts:1
+
+variables:
+  HELM_CHART_PATH: install/kubernetes/cilium
+
+include:
+  - project: ultra/SCIF/labrador/gitlab-ci
+    file: /definitions/build.yml
+    ref: v2.4
+
+  - project: ultra/SCIF/labrador/gitlab-ci
+    file: /definitions/lint.yml
+    ref: v2.4
+
+helm-syntax-check:
+  stage: check
+  extends: .[lgci]-helm-syntax
+  needs: []
+
+check-helm-values:
+  stage: check
+  variables:
+    # check will pass if you build values.yaml beforehand with
+    # `CILIUM_VERSION=<tag name> make -C install/kubernetes cilium/values.yaml`
+    # use -B / --always-make to force target run even if deps are up to date
+    CILIUM_VERSION: "$CI_COMMIT_TAG"
+  script:
+    - make -C install/kubernetes check-values-yaml
+  only:
+    - tags
+
+build-helm:
+  extends: .[lgci]-build-helm
+  needs:
+    - helm-syntax-check
+
+.build-docker: &build-docker
+  extends: .[lgci]-build-docker-image
+  variables:
+    CI_SCRIPTS_SKIP_V_REMOVAL: true
+    CI_SCRIPTS_DEVELOPMENT_DOCKER_REGISTRY_NAMESPACE: cilium-dev
+    CI_SCRIPTS_PRODUCTION_DOCKER_REGISTRY_NAMESPACE: cilium
+
+build-cilium:
+  extends: .build-docker
+  stage: build
+  variables:
+    COMPONENT: cilium
+    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
+
+build-operator:
+  extends: .build-docker
+  stage: build
+  variables:
+    COMPONENT: operator
+    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --build-arg OPERATOR_VARIANT=operator-generic --target release
+
+build-hubble-relay:
+  extends: .build-docker
+  stage: build
+  variables:
+    COMPONENT: hubble-relay
+    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
+
+build-clustermesh-apiserver:
+  extends: .build-docker
+  stage: build
+  variables:
+    COMPONENT: clustermesh-apiserver
+    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
