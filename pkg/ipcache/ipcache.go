@@ -428,13 +428,14 @@ func (ipc *IPCache) upsertLocked(
 	// Endpoint IP identities take precedence over CIDR identities, so if the
 	// IP is a full CIDR prefix and there's an existing equivalent endpoint IP,
 	// don't notify the listeners.
+	// szn-shadowing: exception: k8s-node running on a calico-networked VM). (as seen by cilium in k8s). In this case the CIDR (k8s node) should shadow the endpoint (calico-cilium-bridge imported calico endpoint of the VM)
 	if cidrCluster, err = cmtypes.ParsePrefixCluster(ip); err == nil { // CIDR or Node with /32
 		if cidrCluster.IsSingleIP() {
 			if epIdentity, endpointIPFound := ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()]; endpointIPFound {
 				if (newIdentity.ID.IsReservedIdentity() || newIdentity.ID.Scope().HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
 					epIdentity.shadowed = true
 					ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()] = epIdentity
-					scopedLog.Infof("Replacing oldIdentity: %v with new one: %v", epIdentity, newIdentity)
+					scopedLog.Infof("Replacing oldIdentity: %v with new one: %v, %s", epIdentity, newIdentity, cidrCluster.AddrCluster())
 				} else {
 					scopedLog.Infof("Ignoring new identity as it is shadowed by an existing endpoint with ID: %v", epIdentity)
 					newIdentity.shadowed = true
@@ -443,17 +444,17 @@ func (ipc *IPCache) upsertLocked(
 		}
 	} else if addrCluster, err := cmtypes.ParseAddrCluster(ip); err == nil { // Endpoint IP or Endpoint IP with ClusterID
 		cidrCluster = addrCluster.AsPrefixCluster()
+		cidrClusterStr := cidrCluster.String()
 
 		// Check whether the upserted endpoint IP will shadow that CIDR, and
 		// replace its mapping with the listeners if that was the case.
 		if !found {
-			cidrClusterStr := cidrCluster.String()
 			if cidrIdentity, cidrFound := ipc.ipToIdentityCache[cidrClusterStr]; cidrFound {
 				oldHostIP, _ = ipc.getHostIPCacheRLocked(cidrClusterStr)
 				if cidrIdentity.ID != newIdentity.ID || !oldHostIP.Equal(hostIP) {
 					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
 						newIdentity.shadowed = true
-						scopedLog.Infof("New endpoint IP: %v with ID: %v is being shadowed by existing identity: %v", ip, newIdentity.ID, cidrIdentity.ID)
+						scopedLog.Infof("New endpoint IP: %v with ID: %v is being shadowed by existing identity: %v", ip, newIdentity, cidrIdentity)
 					} else {
 						scopedLog.Info("New endpoint IP started shadowing existing CIDR or remote-node.")
 						cidrIdentity.shadowed = true
@@ -485,8 +486,9 @@ func (ipc *IPCache) upsertLocked(
 
 	// Update both maps.
 	ipc.ipToIdentityCache[ip] = newIdentity
+
 	// Delete the old identity, if any.
-	if found {
+	if found && !newIdentity.shadowed {
 		delete(ipc.identityToIPCache[cachedIdentity.ID], ip)
 		if len(ipc.identityToIPCache[cachedIdentity.ID]) == 0 {
 			delete(ipc.identityToIPCache, cachedIdentity.ID)
@@ -747,11 +749,20 @@ func (ipc *IPCache) deleteLocked(ip string, source source.Source) (namedPortsCha
 		// Check whether the deleted CIDR was shadowed by an endpoint IP. In
 		// this case, skip calling back the listeners since they don't know
 		// about its mapping.
-		if _, endpointIPFound := ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()]; endpointIPFound {
-			ipc.logger.Debug(
-				"Deleting CIDR shadowed by endpoint IP",
-			)
-			callbackListeners = false
+		if epIdentity, endpointIPFound := ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()]; endpointIPFound {
+			if (cachedIdentity.ID.IsReservedIdentity() || cachedIdentity.ID.HasRemoteNodeScope()) && epIdentity.shadowed {
+				ipc.logger.With(logfields.Identity, cachedIdentity).Info("Removal of Node revives endpoint, updating IP to identity mappings: %v -> %v", cidrCluster.AddrCluster().String(), epIdentity)
+				cacheModification = Upsert
+				epIdentity.shadowed = false
+				ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()] = epIdentity
+				oldIdentity = &cachedIdentity
+				newIdentity = epIdentity
+			} else {
+				ipc.logger.Debug(
+					"Deleting CIDR shadowed by endpoint IP",
+				)
+				callbackListeners = false
+			}
 		}
 	} else if addrCluster, err := cmtypes.ParseAddrCluster(ip); err == nil { // Endpoint IP or Endpoint IP with ClusterID
 		// Convert the endpoint IP into an equivalent full CIDR.
