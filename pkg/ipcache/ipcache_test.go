@@ -932,6 +932,7 @@ func TestIPCacheSznShadowing(t *testing.T) {
 	// delete endpoint, but deleting with non-matching source => NOOP
 	changed := ipc.Delete(endpointIP, source.Bridge)
 	require.Equal(t, changed, false)
+
 	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
 	require.Equal(t, exists, true)
 	require.Equal(t, cachedIdentity.ID, epNewIdentity)
