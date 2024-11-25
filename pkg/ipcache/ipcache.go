@@ -488,7 +488,7 @@ func (ipc *IPCache) upsertLocked(
 	ipc.ipToIdentityCache[ip] = newIdentity
 
 	// Delete the old identity, if any.
-	if found && !newIdentity.shadowed {
+	if found {
 		delete(ipc.identityToIPCache[cachedIdentity.ID], ip)
 		if len(ipc.identityToIPCache[cachedIdentity.ID]) == 0 {
 			delete(ipc.identityToIPCache, cachedIdentity.ID)
