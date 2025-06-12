@@ -1058,8 +1058,8 @@ func clusterNameValidator(clusterName string) allocator.CacheValidator {
 			}
 
 			switch {
-			case lbl.Source != labels.LabelSourceK8s:
-				return fmt.Errorf("unexpected source for cluster label: got %s, expected %s", lbl.Source, labels.LabelSourceK8s)
+			case lbl.Source != labels.LabelSourceK8s && lbl.Source != labels.LabelSourceOpenstack && lbl.Source != labels.LabelSourceCalico:
+				return fmt.Errorf("unexpected source for cluster label: got %s, expected one of %s", lbl.Source, []string{labels.LabelSourceK8s, labels.LabelSourceOpenstack, labels.LabelSourceCalico})
 			case lbl.Value != clusterName:
 				return fmt.Errorf("unexpected cluster name: got %s, expected %s", lbl.Value, clusterName)
 			default:

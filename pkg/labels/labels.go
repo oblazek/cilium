@@ -144,14 +144,17 @@ const (
 	// LabelSourceK8s is a label imported from Kubernetes
 	LabelSourceK8s = "k8s"
 
-	// LabelSourceOpenstackis a label imported from Openstack
+	// LabelSourceOpenstack is a label imported from Openstack
 	LabelSourceOpenstack = "openstack"
 
+	// LabelSourceCalico is a label imported from Calico
+	LabelSourceCalico = "calico"
+
 	// LabelSourceOpenstackKeyPrefix is a label imported from Openstack
-	LabelSourceOpenstackKeyPrefix = "openstack" + "."
+	LabelSourceOpenstackKeyPrefix = LabelSourceOpenstack + "."
 
 	// LabelSourceCalicoKeyPrefix is a label imported from Calico based clusters
-	LabelSourceCalicoKeyPrefix = "calico" + "."
+	LabelSourceCalicoKeyPrefix = LabelSourceCalico + "."
 
 	// LabelSourceMesos is a label imported from Mesos
 	LabelSourceMesos = "mesos"
