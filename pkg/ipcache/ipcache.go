@@ -339,6 +339,7 @@ func (ipc *IPCache) upsertLocked(
 	fromLegacyAPI bool,
 ) (namedPortsChanged bool, err error) {
 	var newNamedPorts types.NamedPortMap
+	var oldIdentity, epIdentity *Identity
 	if k8sMeta != nil {
 		newNamedPorts = k8sMeta.NamedPorts
 	}
@@ -347,7 +348,9 @@ func (ipc *IPCache) upsertLocked(
 	if option.Config.Debug {
 		scopedLog = ipc.logger.With(
 			logfields.IPAddr, ip,
-			logfields.Identity, newIdentity,
+			logfields.IdentityOld, oldIdentity,
+			logfields.IdentityNew, newIdentity,
+			logfields.Identity, epIdentity,
 			logfields.Key, hostKey,
 		)
 		if k8sMeta != nil {
@@ -360,7 +363,6 @@ func (ipc *IPCache) upsertLocked(
 	}
 
 	var cidrCluster cmtypes.PrefixCluster
-	var oldIdentity *Identity
 	callbackListeners := true
 
 	oldHostIP, oldHostKey := ipc.getHostIPCacheRLocked(ip)
@@ -435,9 +437,9 @@ func (ipc *IPCache) upsertLocked(
 				if (newIdentity.ID.IsReservedIdentity() || newIdentity.ID.Scope().HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
 					epIdentity.shadowed = true
 					ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()] = epIdentity
-					scopedLog.Infof("Replacing oldIdentity: %v with new one: %v, %s", epIdentity, newIdentity, cidrCluster.AddrCluster())
+					scopedLog.Info("Replacing old identity with new one")
 				} else {
-					scopedLog.Infof("Ignoring new identity as it is shadowed by an existing endpoint with ID: %v", epIdentity)
+					scopedLog.Info("Ignoring new identity as it is shadowed by an existing endpoint")
 					newIdentity.shadowed = true
 				}
 			}
@@ -454,7 +456,7 @@ func (ipc *IPCache) upsertLocked(
 				if cidrIdentity.ID != newIdentity.ID || !oldHostIP.Equal(hostIP) {
 					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
 						newIdentity.shadowed = true
-						scopedLog.Infof("New endpoint IP: %v with ID: %v is being shadowed by existing identity: %v", ip, newIdentity, cidrIdentity)
+						scopedLog.Info("New endpoint is being shadowed by existing identity of CIDR or remote-node")
 					} else {
 						scopedLog.Info("New endpoint IP started shadowing existing CIDR or remote-node.")
 						cidrIdentity.shadowed = true
@@ -466,6 +468,18 @@ func (ipc *IPCache) upsertLocked(
 					// same identity and host IP. Nothing changes for the
 					// listeners.
 					callbackListeners = false
+				}
+			}
+		} else {
+			// It could be that remote kvstore events are handled first:
+			// 1) enpoint upsert with IP 10.0.0.15 ID 884939
+			// 2) node/32 upsert with IP 10.0.0.15/32 ID 33554433
+			// 3) endpoint upsert with IP 10.0.0.15 ID 884940
+			// event #3 causes found=true, but as cachedIdentity has remoteNodeScope ID it should not replace it
+			if cidrIdentity, cidrFound := ipc.ipToIdentityCache[cidrClusterStr]; cidrFound {
+				if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && option.Config.IPAM != ipamOption.IPAMCalico {
+					scopedLog.Info("Endpoint is being replaced by another endpoint")
+					newIdentity.shadowed = true
 				}
 			}
 		}
