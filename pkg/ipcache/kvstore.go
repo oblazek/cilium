@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"sort"
+	"strings"
 
 	"github.com/cilium/hive/cell"
 	"github.com/cilium/hive/job"
@@ -445,6 +446,18 @@ func (iw *IPIdentityWatcher) OnUpdate(k storepkg.Key) {
 		ip = cmtypes.AnnotateIPCacheKeyWithClusterID(ip, iw.clusterID)
 	}
 
+	src := iw.source
+
+	// standard cilium metadata look like:
+	//"Metadata":"cilium-global:default:scif-worker-monitoring-az1-7544d9cfb8-wfwgb:3281"
+	// bridged metadata look like:
+	//"Metadata":"kube3.ng"
+	if ipIDPair.Metadata != "" {
+		metaSplit := strings.Split(ipIDPair.Metadata, ":")
+		if len(metaSplit) == 1 {
+			src = source.Bridge
+		}
+	}
 	// There is no need to delete the "old" IP addresses from this
 	// ip ID pair. The only places where the ip ID pair are created
 	// is the clustermesh, where it sends a delete to the KVStore,
@@ -453,7 +466,7 @@ func (iw *IPIdentityWatcher) OnUpdate(k storepkg.Key) {
 	// endpoint is gone.
 	iw.ipcache.Upsert(ip, ipIDPair.HostIP, ipIDPair.Key, k8sMeta, Identity{
 		ID:     peerIdentity,
-		Source: iw.source,
+		Source: src,
 	})
 }
 
