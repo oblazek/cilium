@@ -997,6 +997,8 @@ const (
 
 	// Always return CTX_ACT_OK within send_drop_notify() function
 	SZNAlwaysPass = "szn-always-pass"
+
+	SZNOpenstackShadowing = "szn-openstack-shadowing"
 )
 
 // Default string arguments
@@ -1900,6 +1902,8 @@ type DaemonConfig struct {
 
 	// Always return CTX_ACT_OK within send_drop_notify() function
 	SZNAlwaysPass bool
+
+	SZNOpenStackShadowing bool
 }
 
 var (
@@ -2871,6 +2875,8 @@ func (c *DaemonConfig) Populate(logger *slog.Logger, vp *viper.Viper) {
 
 	// Always return CTX_ACT_OK within send_drop_notify() function
 	c.SZNAlwaysPass = vp.GetBool(SZNAlwaysPass)
+
+	c.SZNOpenStackShadowing = vp.GetBool(SZNOpenstackShadowing)
 
 	// Parse node label patterns
 	nodeLabelPatterns := vp.GetStringSlice(ExcludeNodeLabelPatterns)

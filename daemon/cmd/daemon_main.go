@@ -831,6 +831,9 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	option.BindEnv(vp, option.SZNAlwaysPass)
 >>>>>>> 8d35e15775 (feat: initial openstack support)
 
+	flags.Bool(option.SZNOpenstackShadowing, false, "Enable shadowing of openstack identities")
+	option.BindEnv(vp, option.SZNOpenstackShadowing)
+
 	if err := vp.BindPFlags(flags); err != nil {
 		logging.Fatal(logger, "BindPFlags failed", logfields.Error, err)
 	}
