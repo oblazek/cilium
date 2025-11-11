@@ -984,7 +984,7 @@ func TestIPCacheSznOpenstackShadowing(t *testing.T) {
 	nodeIPOverlap := "10.0.0.15/32"
 	epIdentity := (identityPkg.NumericIdentity(234041)) // corresponds with ClusterID=3
 	nodeIdentity := identityPkg.NumericIdentity(identityPkg.IdentityScopeRemoteNode | 1)
-	option.Config.SZNOpenStackShadowing = true
+	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
 	ipc := IPIdentityCache
 
@@ -1036,7 +1036,7 @@ func TestIPCacheSznMultipleEndpointSourcesShadowing(t *testing.T) {
 	endpointIP := "10.0.0.15"
 	localEpIdentity := (identityPkg.NumericIdentity(234041))  // openstack: prefix - corresponds with ClusterID=3
 	remoteEpIdentity := (identityPkg.NumericIdentity(884939)) // calico: prefix
-	option.Config.SZNOpenStackShadowing = true
+	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
 
 	setupIPCacheTestSuite(t)
@@ -1109,7 +1109,7 @@ func (s *IPCacheTestSuite) TestIPCacheSznBridgeSourceShadowing(t *testing.T) {
 	//localEpIdentity := (identityPkg.NumericIdentity(234041))   // openstack: prefix - corresponds with ClusterID=3///
 	remoteEpIdentity := (identityPkg.NumericIdentity(884939))  // calico: prefix
 	remoteEpIdentity2 := (identityPkg.NumericIdentity(884940)) // calico: prefix
-	option.Config.SZNOpenStackShadowing = true
+	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
 	ipc := IPIdentityCache
 

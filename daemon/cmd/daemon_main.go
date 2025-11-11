@@ -822,17 +822,15 @@ func InitGlobalFlags(logger *slog.Logger, cmd *cobra.Command, vp *viper.Viper) {
 	flags.MarkHidden(option.EnableCiliumNodeCRDName)
 	option.BindEnv(vp, option.EnableCiliumNodeCRDName)
 
-<<<<<<< HEAD
 	flags.Bool(option.EnableDatapathPlugins, defaults.EnableDatapathPlugins, "Enable use of datapath plugins and the CiliumDatapathPlugins CRD")
 	flags.MarkHidden(option.EnableDatapathPlugins)
 	option.BindEnv(vp, option.EnableDatapathPlugins)
-=======
+
 	flags.Bool(option.SZNAlwaysPass, false, "Always return CTX_ACT_OK within send_drop_notify() function")
 	option.BindEnv(vp, option.SZNAlwaysPass)
->>>>>>> 8d35e15775 (feat: initial openstack support)
 
-	flags.Bool(option.SZNOpenstackShadowing, false, "Enable shadowing of openstack identities")
-	option.BindEnv(vp, option.SZNOpenstackShadowing)
+	flags.Bool(option.SZNOpenStackSupport, false, "Enable shadowing of openstack identities")
+	option.BindEnv(vp, option.SZNOpenStackSupport)
 
 	if err := vp.BindPFlags(flags); err != nil {
 		logging.Fatal(logger, "BindPFlags failed", logfields.Error, err)

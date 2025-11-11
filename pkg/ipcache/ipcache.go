@@ -440,7 +440,7 @@ func (ipc *IPCache) upsertLocked(
 				// Endpoint found with the same IP address
 				// 1) cilium in k8s: prefer newIdentity as it has local scoped ID - aka Node object
 				// 2) cilium in openstack: keep the epIdentity, shadow the new one
-				if (newIdentity.ID.IsReservedIdentity() || newIdentity.ID.Scope().HasRemoteNodeScope()) && !option.Config.SZNOpenStackShadowing {
+				if (newIdentity.ID.IsReservedIdentity() || newIdentity.ID.Scope().HasRemoteNodeScope()) && !option.Config.SZNOpenStackSupport {
 					epIdentity.shadowed = true
 					ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()] = epIdentity
 					scopedLog.Info("Replacing old identity with new one")
@@ -464,7 +464,7 @@ func (ipc *IPCache) upsertLocked(
 					// 1) cilium in k8s: prefer existing cidrIdentity as it has local scoped ID - aka Node object or host
 					// 2) cilium in openstack: newIdentity (an endpoint one) has precedence,
 					// shadow the existing one (this could be classic cidr as well as Node)
-					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && !option.Config.SZNOpenStackShadowing {
+					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && !option.Config.SZNOpenStackSupport {
 						newIdentity.shadowed = true
 						scopedLog.Info("New endpoint is being shadowed by existing identity of CIDR or remote-node")
 					} else {
@@ -487,7 +487,7 @@ func (ipc *IPCache) upsertLocked(
 			// 3) endpoint upsert with IP 10.0.0.15 ID 884940
 			// event #3 causes found=true, but as cachedIdentity has remoteNodeScope ID it should not replace it
 			if cidrIdentity, cidrFound := ipc.ipToIdentityCache[cidrClusterStr]; cidrFound {
-				if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && !option.Config.SZNOpenStackShadowing {
+				if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && !option.Config.SZNOpenStackSupport {
 					scopedLog.Info("Endpoint is being replaced by another endpoint")
 					newIdentity.shadowed = true
 				}

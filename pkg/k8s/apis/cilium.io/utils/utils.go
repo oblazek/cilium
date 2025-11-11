@@ -153,7 +153,7 @@ func getEndpointSelector(clusterName, namespace string, labelSelector *slim_meta
 				es.AddMatchExpression(podAnyPrefixLbl, slim_metav1.LabelSelectorOpExists, []string{})
 			}
 		} else if !es.HasKeyPrefix(podK8SNamespaceLabelsPrefix) && !es.HasKeyPrefix(podAnyNamespaceLabelsPrefix) {
-			if option.Config.IPAM == "calico" {
+			if option.Config.SZNOpenStackSupport {
 				es.AddMatch(podOpenstackPrefixLbl, namespace)
 			} else {
 				es.AddMatch(podPrefixLbl, namespace)
@@ -390,7 +390,7 @@ func ParseToCiliumRule(logger *slog.Logger, clusterName, namespace, name string,
 		// able to match on those pods.
 		if namespace != "" {
 			var prefix string
-			if option.Config.IPAM == "calico" {
+			if option.Config.SZNOpenStackSupport {
 				prefix = podOpenstackPrefixLbl
 			} else {
 				prefix = podPrefixLbl

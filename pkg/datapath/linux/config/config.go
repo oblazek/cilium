@@ -455,7 +455,7 @@ func (h *HeaderfileWriter) WriteNodeConfig(w io.Writer, cfg *config.Config) erro
 		cDefinesMap["SZN_ALWAYS_PASS"] = "1"
 	}
 
-	if option.Config.IPAM == "calico" {
+	if option.Config.SZNOpenStackSupport {
 		cDefinesMap["DO_SKIP_ICMPV6"] = "1"
 	}
 
