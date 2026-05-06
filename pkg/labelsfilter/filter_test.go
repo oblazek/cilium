@@ -133,7 +133,6 @@ func TestFilterLabelsDocExample(t *testing.T) {
 	logger := hivetest.Logger(t)
 	wanted := labels.Labels{
 
-		"io.cilium.k8s.namespace.labels":      labels.NewLabel("io.cilium.k8s.namespace.labels", "foo", labels.LabelSourceK8s),
 		"k8s-app-team":                        labels.NewLabel("k8s-app-team", "foo", labels.LabelSourceK8s),
 		"app-production":                      labels.NewLabel("app-production", "foo", labels.LabelSourceK8s),
 		"name-defined":                        labels.NewLabel("name-defined", "foo", labels.LabelSourceK8s),
@@ -149,43 +148,43 @@ func TestFilterLabelsDocExample(t *testing.T) {
 	require.NoError(t, err)
 	dlpcfg := validLabelPrefixes
 	allNormalLabels := map[string]string{
-		"io.cilium.k8s.namespace.labels": "foo",
-		"k8s-app-team":                   "foo",
-		"app-production":                 "foo",
-		"name-defined":                   "foo",
-		"kind":                           "foo",
-		"other":                          "foo",
+		"k8s-app-team":   "foo",
+		"app-production": "foo",
+		"name-defined":   "foo",
+		"kind":           "foo",
+		"other":          "foo",
 	}
 	allLabels := labels.Map2Labels(allNormalLabels, labels.LabelSourceK8s)
 	filtered, _ := dlpcfg.filterLabels(allLabels)
-	require.Len(t, filtered, 6)
+	require.Len(t, filtered, 5)
 
 	// Reserved labels are included.
 	allLabels["host"] = labels.NewLabel("host", "", labels.LabelSourceReserved)
 	filtered, _ = dlpcfg.filterLabels(allLabels)
 
-	require.Len(t, filtered, 7)
+	require.Len(t, filtered, 6)
 
 	// io.kubernetes.pod.namespace=docker matches because the default list has k8s:io.kubernetes.pod.namespace.
 	allLabels["io.kubernetes.pod.namespace"] = labels.NewLabel("io.kubernetes.pod.namespace", "docker", labels.LabelSourceK8s)
 	filtered, _ = dlpcfg.filterLabels(allLabels)
 
-	require.Len(t, filtered, 8)
+	require.Len(t, filtered, 7)
 
 	// io.cilium.k8s.policy.cluster=default matches because the default list has k8s:io.cilium.k8s.policy.cluster.
 	allLabels["io.cilium.k8s.policy.cluster"] = labels.NewLabel("io.cilium.k8s.policy.cluster", "default", labels.LabelSourceK8s)
 	filtered, _ = dlpcfg.filterLabels(allLabels)
-	require.Len(t, filtered, 9)
+	require.Len(t, filtered, 8)
 
 	// io.cilium.k8s.policy.serviceaccount=default matches because the default list has k8s:io.cilium.k8s.policy.serviceaccount.
 	allLabels["io.cilium.k8s.policy.serviceaccount"] = labels.NewLabel("io.cilium.k8s.policy.serviceaccount", "luke", labels.LabelSourceK8s)
 	filtered, _ = dlpcfg.filterLabels(allLabels)
-	require.Len(t, filtered, 10)
+	require.Len(t, filtered, 9)
+
 	// cni:k8s-app-role=foo doesn't match because it doesn't have source k8s.
 	allLabels["k8s-app-role"] = labels.NewLabel("k8s-app-role", "foo", labels.LabelSourceCNI)
 	filtered, _ = dlpcfg.filterLabels(allLabels)
 
-	require.Len(t, filtered, 10)
+	require.Len(t, filtered, 9)
 	require.Equal(t, wanted, filtered)
 }
 
