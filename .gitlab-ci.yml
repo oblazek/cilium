@@ -4,8 +4,15 @@ stages:
 
 image: docker.ops.iszn.cz/sklik-devops/ci-scripts:1
 
+default:
+  tags:
+    - gitlab-runner-large  # remove after labrador/gitlab-ci update
+
 variables:
   HELM_CHART_PATH: install/kubernetes/cilium
+  http_proxy: $HTTP_PROXY_URL
+  https_proxy: $HTTP_PROXY_URL
+
 
 include:
   - project: ultra/SCIF/labrador/gitlab-ci
@@ -23,6 +30,8 @@ helm-syntax-check:
 
 check-helm-values:
   stage: check
+  tags:
+    - gitlab-runner-large
   variables:
     # check will pass if you build values.yaml beforehand with
     # `CILIUM_VERSION=<tag name> make -C install/kubernetes cilium/values.yaml`
@@ -48,27 +57,46 @@ build-helm:
 build-cilium:
   extends: .build-docker
   stage: build
+  tags:
+    - gitlab-runner-dind
   variables:
     COMPONENT: cilium
-    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
+    DOCKER_BUILD_ADDITIONAL_ARGS: >-
+      --build-arg http_proxy
+      --build-arg https_proxy
+      -f images/$COMPONENT/Dockerfile
+      --target release
 
 build-operator:
   extends: .build-docker
   stage: build
   variables:
     COMPONENT: operator
-    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --build-arg OPERATOR_VARIANT=operator-generic --target release
+    DOCKER_BUILD_ADDITIONAL_ARGS: >-
+      --build-arg http_proxy
+      --build-arg https_proxy
+      -f images/$COMPONENT/Dockerfile
+      --build-arg OPERATOR_VARIANT=operator-generic
+      --target release
 
 build-hubble-relay:
   extends: .build-docker
   stage: build
   variables:
     COMPONENT: hubble-relay
-    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
+    DOCKER_BUILD_ADDITIONAL_ARGS: >-
+      --build-arg http_proxy
+      --build-arg https_proxy
+      -f images/$COMPONENT/Dockerfile
+      --target release
 
 build-clustermesh-apiserver:
   extends: .build-docker
   stage: build
   variables:
     COMPONENT: clustermesh-apiserver
-    DOCKER_BUILD_ADDITIONAL_ARGS: -f images/$COMPONENT/Dockerfile --target release
+    DOCKER_BUILD_ADDITIONAL_ARGS: >-
+      --build-arg http_proxy
+      --build-arg https_proxy
+      -f images/$COMPONENT/Dockerfile
+      --target release
