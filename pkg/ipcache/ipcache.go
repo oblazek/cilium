@@ -16,11 +16,7 @@ import (
 	"github.com/cilium/cilium/pkg/counter"
 	"github.com/cilium/cilium/pkg/identity"
 	"github.com/cilium/cilium/pkg/identity/cache"
-<<<<<<< HEAD
 	iputil "github.com/cilium/cilium/pkg/ip"
-	ipamOption "github.com/cilium/cilium/pkg/ipam/option"
-=======
->>>>>>> d6e4b1809b (refactor: dedicated option for openstack shadowing)
 	ipcacheTypes "github.com/cilium/cilium/pkg/ipcache/types"
 	"github.com/cilium/cilium/pkg/k8s/synced"
 	"github.com/cilium/cilium/pkg/labels"
@@ -441,7 +437,6 @@ func (ipc *IPCache) upsertLocked(
 				// 1) cilium in k8s: prefer newIdentity as it has local scoped ID - aka Node object
 				// 2) cilium in openstack: keep the epIdentity, shadow the new one
 				if (newIdentity.ID.IsReservedIdentity() || newIdentity.ID.Scope().HasRemoteNodeScope()) && !option.Config.SZNOpenStackSupport {
-					epIdentity.ID = newIdentity.ID
 					epIdentity.shadowed = true
 					ipc.ipToIdentityCache[cidrCluster.AddrCluster().String()] = epIdentity
 					scopedLog.Info("Replacing old identity with new one")
@@ -466,7 +461,6 @@ func (ipc *IPCache) upsertLocked(
 					// 2) cilium in openstack: newIdentity (an endpoint one) has precedence,
 					// shadow the existing one (this could be classic cidr as well as Node)
 					if (cidrIdentity.ID.IsReservedIdentity() || cidrIdentity.ID.HasRemoteNodeScope()) && !option.Config.SZNOpenStackSupport {
-						newIdentity.ID = cidrIdentity.ID
 						newIdentity.shadowed = true
 						scopedLog.Info("New endpoint is being shadowed by existing identity of CIDR or remote-node")
 					} else {

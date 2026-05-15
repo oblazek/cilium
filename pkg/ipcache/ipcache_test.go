@@ -870,162 +870,167 @@ func TestIPCacheShadowedCIDRRevivalUsesCurrentAttributes(t *testing.T) {
 }
 
 func TestIPCacheSznShadowing(t *testing.T) {
+	s := setupIPCacheTestSuite(t)
+
 	endpointIP := "10.130.0.118"
 	nodeIPOverlap := "10.130.0.118/32"
+
 	option.Config.IPAM = ipamOption.IPAMMultiPool
 	option.Config.ClusterID = 13
+	option.Config.SZNOpenStackSupport = false
+
 	epIdentity := (identityPkg.NumericIdentity(884939))
 	epNewIdentity := (identityPkg.NumericIdentity(884940))
 	nodeIPIdentity := identityPkg.NumericIdentity(identityPkg.IdentityScopeRemoteNode | 1)
-	ipc := IPIdentityCache
 
 	// Assure sane state at start.
-	require.EqualValues(t, ipc.ipToIdentityCache, map[string]Identity{})
-	require.EqualValues(t, ipc.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
+	require.EqualValues(t, s.IPIdentityCache.ipToIdentityCache, map[string]Identity{})
+	require.EqualValues(t, s.IPIdentityCache.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
 
 	// upsert endpoint
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     epIdentity,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists := ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, epIdentity)
+	cachedIdentity, exists := s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, epIdentity, cachedIdentity.ID)
 
-	// upsert node
-	ipc.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
+	// upsert node with overlaping IP
+	s.IPIdentityCache.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
 		ID:     nodeIPIdentity,
 		Source: source.Local,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(nodeIPOverlap)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, nodeIPIdentity)
-	require.Equal(t, cachedIdentity.shadowed, false)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(nodeIPOverlap)
+	require.Equal(t, true, exists)
+	require.Equal(t, nodeIPIdentity, cachedIdentity.ID)
+	require.Equal(t, false, cachedIdentity.shadowed)
 
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, epIdentity)
-	require.Equal(t, cachedIdentity.shadowed, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, epIdentity, cachedIdentity.ID)
+	require.Equal(t, true, cachedIdentity.shadowed)
 
 	// upsert the endpoint again
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     epNewIdentity,  // new
 		Source: source.KVStore, // has precedence over bridge source -> mapping will point to this identity
 	})
 	// mind that the endpointIP is looked up
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, epNewIdentity)
-	require.Equal(t, cachedIdentity.shadowed, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, epNewIdentity, cachedIdentity.ID)
+	require.Equal(t, true, cachedIdentity.shadowed)
 
-	cachedIdentity, exists = ipc.LookupByIP(nodeIPOverlap)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, nodeIPIdentity)
-	require.Equal(t, cachedIdentity.shadowed, false)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(nodeIPOverlap)
+	require.Equal(t, true, exists)
+	require.Equal(t, nodeIPIdentity, cachedIdentity.ID)
+	require.Equal(t, false, cachedIdentity.shadowed)
 
 	// verify that oldIdentity is correctly cleared
-	_, ok := ipc.identityToIPCache[epIdentity]
-	require.Equal(t, ok, false)
-	_, ok = ipc.identityToIPCache[epNewIdentity]
-	require.Equal(t, ok, true)
+	_, ok := s.IPIdentityCache.identityToIPCache[epIdentity]
+	require.Equal(t, false, ok)
+	_, ok = s.IPIdentityCache.identityToIPCache[epNewIdentity]
+	require.Equal(t, true, ok)
 
 	// delete endpoint, but deleting with non-matching source => NOOP
-	changed := ipc.Delete(endpointIP, source.Bridge)
-	require.Equal(t, changed, false)
+	changed := s.IPIdentityCache.Delete(endpointIP, source.Bridge)
+	require.Equal(t, false, changed)
 
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
 	require.Equal(t, cachedIdentity.ID, epNewIdentity)
 	require.Equal(t, cachedIdentity.shadowed, true)
 
 	// delete endpoint with matching source
-	ipc.Delete(endpointIP, source.KVStore)
+	s.IPIdentityCache.Delete(endpointIP, source.KVStore)
 
 	// endpoint doesn't exist anymore -> nodeIPIdentity revived
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, false)
-	cachedIdentity, exists = ipc.LookupByPrefix(nodeIPOverlap)
-	require.Equal(t, exists, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, false, exists)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByPrefix(nodeIPOverlap)
+	require.Equal(t, true, exists)
 	require.Equal(t, cachedIdentity.ID, nodeIPIdentity)
 	require.Equal(t, cachedIdentity.shadowed, false)
 
 	// reinsert endpoint
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     epIdentity,
 		Source: source.Bridge,
 	})
 	// since overlapping CIDR mapping still exists with remoteNode identity, shadowing of the endpoint should be still maintained
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
 	require.Equal(t, cachedIdentity.ID, epIdentity)
 	require.Equal(t, cachedIdentity.shadowed, true)
-	cachedIdentity, exists = ipc.LookupByIP(nodeIPOverlap)
-	require.Equal(t, exists, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(nodeIPOverlap)
+	require.Equal(t, true, exists)
 	require.Equal(t, cachedIdentity.ID, nodeIPIdentity)
 	require.Equal(t, cachedIdentity.shadowed, false)
 
 	// delete node
-	ipc.Delete(nodeIPOverlap, source.Local)
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
+	s.IPIdentityCache.Delete(nodeIPOverlap, source.Local)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
 	// ipcache should contain revived mapping to endpoint
-	require.Equal(t, exists, true)
+	require.Equal(t, true, exists)
 	require.Equal(t, cachedIdentity.ID, epIdentity)
 	require.Equal(t, cachedIdentity.shadowed, false)
 
-	// delete endpoint
-	ipc.Delete(endpointIP, source.KVStore)
+	// delete endpoint with matching source
+	s.IPIdentityCache.Delete(endpointIP, source.Bridge)
 	// all should be cleaned up
-	_, exists = ipc.LookupByPrefix(nodeIPOverlap)
-	require.Equal(t, exists, false)
+	_, exists = s.IPIdentityCache.LookupByPrefix(nodeIPOverlap)
+	require.Equal(t, false, exists)
 }
 
 func TestIPCacheSznOpenstackShadowing(t *testing.T) {
+	s := setupIPCacheTestSuite(t)
+
 	endpointIP := "10.0.0.15"
 	nodeIPOverlap := "10.0.0.15/32"
 	epIdentity := (identityPkg.NumericIdentity(234041)) // corresponds with ClusterID=3
 	nodeIdentity := identityPkg.NumericIdentity(identityPkg.IdentityScopeRemoteNode | 1)
 	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
-	ipc := IPIdentityCache
 
 	// Assure sane state at start.
-	require.EqualValues(t, ipc.ipToIdentityCache, map[string]Identity{})
-	require.EqualValues(t, ipc.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
+	require.EqualValues(t, s.IPIdentityCache.ipToIdentityCache, map[string]Identity{})
+	require.EqualValues(t, s.IPIdentityCache.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
 
-	ipcache := newDummyListener(ipc)
+	ipcache := newDummyListener(s.IPIdentityCache)
 
 	// upsert node
-	ipc.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
 		ID:     nodeIdentity,
 		Source: source.KVStore,
 	})
 	ipcache.ExpectMapping(t, nodeIPOverlap, nodeIdentity)
 
 	// upsert endpoint
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     epIdentity,
 		Source: source.KVStore,
 	})
 	ipcache.ExpectMapping(t, nodeIPOverlap, epIdentity)
 
 	// delete endpoint
-	ipc.Delete(endpointIP, source.KVStore)
+	s.IPIdentityCache.Delete(endpointIP, source.KVStore)
 	ipcache.ExpectMapping(t, nodeIPOverlap, nodeIdentity)
 
 	// delete node
-	ipc.Delete(nodeIPOverlap, source.KVStore)
-	_, exists := ipc.LookupByPrefix(nodeIPOverlap)
+	s.IPIdentityCache.Delete(nodeIPOverlap, source.KVStore)
+	_, exists := s.IPIdentityCache.LookupByPrefix(nodeIPOverlap)
 	require.Equal(t, exists, false)
 
 	// reinsert endpoint
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     epIdentity,
 		Source: source.KVStore,
 	})
 	ipcache.ExpectMapping(t, nodeIPOverlap, epIdentity)
 
 	// reinsert node
-	ipc.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(nodeIPOverlap, nil, 0, nil, Identity{
 		ID:     nodeIdentity,
 		Source: source.KVStore,
 	})
@@ -1033,104 +1038,104 @@ func TestIPCacheSznOpenstackShadowing(t *testing.T) {
 }
 
 func TestIPCacheSznMultipleEndpointSourcesShadowing(t *testing.T) {
+	s := setupIPCacheTestSuite(t)
+
 	endpointIP := "10.0.0.15"
 	localEpIdentity := (identityPkg.NumericIdentity(234041))  // openstack: prefix - corresponds with ClusterID=3
 	remoteEpIdentity := (identityPkg.NumericIdentity(884939)) // calico: prefix
 	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
 
-	setupIPCacheTestSuite(t)
-	ipc := IPIdentityCache
-
 	// Assure sane state at start.
-	require.EqualValues(t, ipc.ipToIdentityCache, map[string]Identity{})
-	require.EqualValues(t, ipc.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
+	require.EqualValues(t, s.IPIdentityCache.ipToIdentityCache, map[string]Identity{})
+	require.EqualValues(t, s.IPIdentityCache.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
 
 	// handle calico: endpoint for the same IP
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     remoteEpIdentity,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists := ipc.LookupByIP(endpointIP)
+	cachedIdentity, exists := s.IPIdentityCache.LookupByIP(endpointIP)
 	require.Equal(t, exists, true)
 	require.Equal(t, cachedIdentity.ID, remoteEpIdentity)
 
 	// try to delete endpoint with non-matching identity source
 	// upserted with source.Bridge, deleted with source.KVStore
-	ipc.Delete(endpointIP, source.KVStore)
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, false)
+	s.IPIdentityCache.Delete(endpointIP, source.KVStore)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
 
 	// handle calico: endpoint for the same IP
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     remoteEpIdentity,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
 
 	// handle openstack: endpoint for the same IP
 	// this should be prefered as KVStore identity source has precedence
 	// over bridged identity
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     localEpIdentity,
 		Source: source.KVStore,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, localEpIdentity)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, localEpIdentity, cachedIdentity.ID)
 
 	// cleanup
-	ipc.Delete(endpointIP, source.KVStore)
-	_, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, false)
+	s.IPIdentityCache.Delete(endpointIP, source.KVStore)
+	_, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, false, exists)
 
 	// try the opposite, handle openstack: first
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     localEpIdentity,
 		Source: source.KVStore,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, localEpIdentity)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, localEpIdentity, cachedIdentity.ID)
 
 	// calico: prefix shouldn't be prefered
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     remoteEpIdentity,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, localEpIdentity)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, localEpIdentity, cachedIdentity.ID)
 }
 
-func (s *IPCacheTestSuite) TestIPCacheSznBridgeSourceShadowing(t *testing.T) {
+func TestIPCacheSznBridgeSourceShadowing(t *testing.T) {
+	s := setupIPCacheTestSuite(t)
+
 	endpointIP := "10.0.0.15"
 	//localEpIdentity := (identityPkg.NumericIdentity(234041))   // openstack: prefix - corresponds with ClusterID=3///
 	remoteEpIdentity := (identityPkg.NumericIdentity(884939))  // calico: prefix
 	remoteEpIdentity2 := (identityPkg.NumericIdentity(884940)) // calico: prefix
 	option.Config.SZNOpenStackSupport = true
 	option.Config.ClusterID = 3
-	ipc := IPIdentityCache
 
 	// Assure sane state at start.
-	require.EqualValues(t, ipc.ipToIdentityCache, map[string]Identity{})
-	require.EqualValues(t, ipc.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
+	require.EqualValues(t, s.IPIdentityCache.ipToIdentityCache, map[string]Identity{})
+	require.EqualValues(t, s.IPIdentityCache.identityToIPCache, map[identityPkg.NumericIdentity]map[string]struct{}{})
 
 	// handle calico: endpoint for the same IP
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     remoteEpIdentity,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists := ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, remoteEpIdentity)
+	cachedIdentity, exists := s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, remoteEpIdentity, cachedIdentity.ID)
 
-	ipc.Upsert(endpointIP, nil, 0, nil, Identity{
+	s.IPIdentityCache.Upsert(endpointIP, nil, 0, nil, Identity{
 		ID:     remoteEpIdentity2,
 		Source: source.Bridge,
 	})
-	cachedIdentity, exists = ipc.LookupByIP(endpointIP)
-	require.Equal(t, exists, true)
-	require.Equal(t, cachedIdentity.ID, remoteEpIdentity2)
+	cachedIdentity, exists = s.IPIdentityCache.LookupByIP(endpointIP)
+	require.Equal(t, true, exists)
+	require.Equal(t, remoteEpIdentity2, cachedIdentity.ID)
 }
