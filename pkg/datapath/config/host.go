@@ -175,6 +175,8 @@ func Netdev(ep endpoint.Config, lnc *Config, link netlink.Link, masq4, masq6 net
 	cfg.EnableIPv4Fragments = option.Config.EnableIPv4FragmentsTracking
 	cfg.EnableIPv6Fragments = option.Config.EnableIPv6FragmentsTracking
 
+	cfg.IPIPUseOuterDst = option.Config.LoadBalancerIPIPUseOuterDst
+
 	switch link.(type) {
 	case *netlink.Bridge:
 		// When a bridge device has br_netfilter with bridge-nf-call-iptables=1,
