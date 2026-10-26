@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -480,6 +481,69 @@ func TestPrivilegedRespondMixedCaseInRequestResponse(t *testing.T) {
 	require.NoError(t, err, "DNS request from test client failed when it should succeed")
 	require.Len(t, response.Answer, 1, "Proxy returned incorrect number of answer RRs %+v", response.Answer)
 	require.Equal(t, "ciliuM.io.\t60\tIN\tA\t1.1.1.1", response.Answer[0].String(), "Proxy returned incorrect RRs")
+}
+
+func TestExchangeUpstreamRetriesTimedOutUDPQuery(t *testing.T) {
+	request := new(dns.Msg)
+	request.SetQuestion("cilium.io.", dns.TypeA)
+	conf := &dns.Client{Net: "udp", Dialer: &net.Dialer{Timeout: ProxyForwardTimeout}, Timeout: ProxyForwardTimeout}
+	attempts := 0
+	closed := 0
+	exchange := func(_ string, attemptConf *dns.Client, attemptRequest *dns.Msg, _ string) (*dns.Msg, time.Duration, func(), error) {
+		attempts++
+		require.NotSame(t, request, attemptRequest)
+		if attempts == 1 {
+			require.Equal(t, proxyForwardRetryTimeout, attemptConf.Timeout)
+			require.Equal(t, proxyForwardRetryTimeout, attemptConf.Dialer.Timeout)
+			return nil, 0, func() { closed++ }, context.DeadlineExceeded
+		}
+		require.Less(t, attemptConf.Timeout, ProxyForwardTimeout)
+		require.Greater(t, attemptConf.Timeout, ProxyForwardTimeout-proxyForwardRetryTimeout)
+		response := new(dns.Msg)
+		response.SetReply(attemptRequest)
+		return response, time.Millisecond, func() { closed++ }, nil
+	}
+
+	response, _, retried, err := exchangeUpstream(exchange, "", conf, request, "127.0.0.1:53")
+	require.NoError(t, err)
+	require.NotNil(t, response)
+	require.True(t, retried)
+	require.Equal(t, 2, attempts)
+	require.Equal(t, 2, closed)
+	require.Equal(t, ProxyForwardTimeout, conf.Timeout)
+	require.Equal(t, ProxyForwardTimeout, conf.Dialer.Timeout)
+}
+
+func TestExchangeUpstreamDoesNotRetry(t *testing.T) {
+	tests := []struct {
+		name     string
+		network  string
+		opcode   int
+		exchange func() error
+	}{
+		{name: "TCP timeout", network: "tcp", opcode: dns.OpcodeQuery, exchange: func() error { return context.DeadlineExceeded }},
+		{name: "UDP update timeout", network: "udp", opcode: dns.OpcodeUpdate, exchange: func() error { return context.DeadlineExceeded }},
+		{name: "UDP non-timeout error", network: "udp", opcode: dns.OpcodeQuery, exchange: func() error { return errors.New("upstream failure") }},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			request := new(dns.Msg)
+			request.SetQuestion("cilium.io.", dns.TypeA)
+			request.Opcode = test.opcode
+			conf := &dns.Client{Net: test.network, Dialer: &net.Dialer{Timeout: ProxyForwardTimeout}, Timeout: ProxyForwardTimeout}
+			attempts := 0
+			exchange := func(_ string, _ *dns.Client, _ *dns.Msg, _ string) (*dns.Msg, time.Duration, func(), error) {
+				attempts++
+				return nil, 0, func() {}, test.exchange()
+			}
+
+			_, _, retried, err := exchangeUpstream(exchange, "", conf, request, "127.0.0.1:53")
+			require.Error(t, err)
+			require.False(t, retried)
+			require.Equal(t, 1, attempts)
+		})
+	}
 }
 
 func TestPrivilegedCheckNoRules(t *testing.T) {

@@ -31,6 +31,7 @@ import (
 	"github.com/cilium/cilium/pkg/lock"
 	"github.com/cilium/cilium/pkg/logging"
 	"github.com/cilium/cilium/pkg/logging/logfields"
+	"github.com/cilium/cilium/pkg/metrics"
 	"github.com/cilium/cilium/pkg/option"
 	"github.com/cilium/cilium/pkg/policy"
 	"github.com/cilium/cilium/pkg/proxy/accesslog"
@@ -44,6 +45,10 @@ const (
 	// forwarded DNS requests. This is needed since UDP queries have no way to
 	// indicate that the client has stopped expecting a response.
 	ProxyForwardTimeout = 10 * time.Second
+
+	// proxyForwardRetryTimeout is the first-attempt timeout for ordinary UDP
+	// queries. A timed-out query is retried once within ProxyForwardTimeout.
+	proxyForwardRetryTimeout = 500 * time.Millisecond
 
 	// ProxyBindTimeout is how long we wait for a successful bind to the bindaddr.
 	// Note: This must be divisible by 5 without going to 0
@@ -1083,8 +1088,11 @@ func (p *DNSProxy) ServeDNS(w dns.ResponseWriter, request *dns.Msg) {
 		SingleInflight: false,
 	}
 
-	response, _, closer, err := p.DNSClients.Exchange(key, conf, request, targetServerAddrStr)
-	defer closer()
+	response, _, retried, err := exchangeUpstream(p.DNSClients.Exchange, key, conf, request, targetServerAddrStr)
+	if retried {
+		// Count attempted retries regardless of the second attempt's result.
+		metrics.FQDNProxyUpstreamRetries.Inc()
+	}
 
 	stat.UpstreamTime.End(err == nil)
 	if err != nil {
@@ -1144,6 +1152,76 @@ func (p *DNSProxy) ServeDNS(w dns.ResponseWriter, request *dns.Msg) {
 		p.usedServers[targetServer.Addr()] = struct{}{}
 		p.Unlock()
 	}
+}
+
+type upstreamExchangeFunc func(string, *dns.Client, *dns.Msg, string) (*dns.Msg, time.Duration, func(), error)
+
+// exchangeUpstream retries an ordinary UDP query once when the first attempt
+// times out. TCP and non-QUERY opcodes retain the original single-attempt
+// behavior. The returned boolean reports whether the second attempt was made.
+func exchangeUpstream(exchange upstreamExchangeFunc, key string, conf *dns.Client, request *dns.Msg, serverAddr string) (*dns.Msg, time.Duration, bool, error) {
+	start := time.Now()
+	totalTimeout := conf.Timeout
+	attemptTimeout := totalTimeout
+	originalDialerTimeout := time.Duration(0)
+	if conf.Dialer != nil {
+		originalDialerTimeout = conf.Dialer.Timeout
+	}
+	// SharedClient retains the client configuration, so restore its original
+	// values before returning even though attempts are made sequentially.
+	defer setClientTimeout(conf, totalTimeout, originalDialerTimeout)
+
+	// Restrict retries to idempotent queries over UDP. Retrying TCP adds no
+	// value because TCP already handles packet loss at the transport layer.
+	retry := conf.Net == "udp" && request.Opcode == dns.OpcodeQuery && attemptTimeout > proxyForwardRetryTimeout
+	if retry {
+		attemptTimeout = proxyForwardRetryTimeout
+	}
+
+	setClientTimeout(conf, attemptTimeout, attemptTimeout)
+	// SharedClient may change the message ID to avoid an in-flight collision.
+	// Keep each attempt isolated from both the original request and each other.
+	response, rtt, closer, err := exchange(key, conf, request.Copy(), serverAddr)
+	if closer != nil {
+		// In transparent mode a retry reuses the original 5-tuple. Close the
+		// first socket before opening another so replies cannot be distributed
+		// between two sockets through SO_REUSEPORT.
+		closer()
+	}
+	if !retry || err == nil || !isTimeoutError(err) {
+		return response, rtt, false, err
+	}
+
+	// The retry consumes only the unused part of the original timeout budget,
+	// keeping the externally visible maximum wait unchanged.
+	remainingTimeout := totalTimeout - time.Since(start)
+	if remainingTimeout <= 0 {
+		return response, rtt, false, err
+	}
+
+	setClientTimeout(conf, remainingTimeout, remainingTimeout)
+	response, rtt, err = exchangeAndClose(exchange, key, conf, request.Copy(), serverAddr)
+	return response, rtt, true, err
+}
+
+func exchangeAndClose(exchange upstreamExchangeFunc, key string, conf *dns.Client, request *dns.Msg, serverAddr string) (*dns.Msg, time.Duration, error) {
+	response, rtt, closer, err := exchange(key, conf, request, serverAddr)
+	if closer != nil {
+		closer()
+	}
+	return response, rtt, err
+}
+
+func setClientTimeout(conf *dns.Client, timeout, dialerTimeout time.Duration) {
+	conf.Timeout = timeout
+	if conf.Dialer != nil {
+		conf.Dialer.Timeout = dialerTimeout
+	}
+}
+
+func isTimeoutError(err error) bool {
+	var timeoutError interface{ Timeout() bool }
+	return errors.As(err, &timeoutError) && timeoutError.Timeout()
 }
 
 func (p *DNSProxy) enforceConcurrencyLimit(ctx context.Context) error {

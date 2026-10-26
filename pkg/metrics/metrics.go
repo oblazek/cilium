@@ -376,6 +376,10 @@ var (
 	// by error, protocol and span time
 	ProxyUpstreamTime = NoOpObserverVec
 
+	// FQDNProxyUpstreamRetries is the number of second upstream attempts made
+	// after ordinary UDP DNS queries time out.
+	FQDNProxyUpstreamRetries = NoOpCounter
+
 	// ProxyDatapathUpdateTimeout is a count of all the timeouts encountered while
 	// updating the datapath due to an FQDN IP update
 	ProxyDatapathUpdateTimeout = NoOpCounter
@@ -661,6 +665,7 @@ type LegacyMetrics struct {
 	ProxyRedirects                          metric.Vec[metric.Gauge]
 	ProxyPolicyL7Total                      metric.Vec[metric.Counter]
 	ProxyUpstreamTime                       metric.Vec[metric.Observer]
+	FQDNProxyUpstreamRetries                metric.Counter
 	ProxyDatapathUpdateTimeout              metric.Counter
 	ConntrackGCRuns                         metric.Vec[metric.Counter]
 	ConntrackGCKeyFallbacks                 metric.Vec[metric.Counter]
@@ -909,6 +914,14 @@ func NewLegacyMetrics() *LegacyMetrics {
 			Name:       "proxy_upstream_reply_seconds",
 			Help:       "Seconds waited to get a reply from a upstream server",
 		}, []string{"error", LabelProtocolL7, LabelScope}),
+
+		FQDNProxyUpstreamRetries: metric.NewCounter(metric.CounterOpts{
+			ConfigName: Namespace + "_" + SubsystemFQDN + "_proxy_upstream_retries_total",
+			Namespace:  Namespace,
+			Subsystem:  SubsystemFQDN,
+			Name:       "proxy_upstream_retries_total",
+			Help:       "Number of upstream DNS queries retried by the DNS proxy",
+		}),
 
 		ProxyDatapathUpdateTimeout: metric.NewCounter(metric.CounterOpts{
 			ConfigName: Namespace + "_proxy_datapath_update_timeout_total",
@@ -1346,6 +1359,7 @@ func NewLegacyMetrics() *LegacyMetrics {
 	ProxyRedirects = lm.ProxyRedirects
 	ProxyPolicyL7Total = lm.ProxyPolicyL7Total
 	ProxyUpstreamTime = lm.ProxyUpstreamTime
+	FQDNProxyUpstreamRetries = lm.FQDNProxyUpstreamRetries
 	ProxyDatapathUpdateTimeout = lm.ProxyDatapathUpdateTimeout
 	ConntrackGCRuns = lm.ConntrackGCRuns
 	ConntrackGCKeyFallbacks = lm.ConntrackGCKeyFallbacks
