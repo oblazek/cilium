@@ -5,6 +5,12 @@ package proxy
 
 import (
 	"context"
+<<<<<<< HEAD
+=======
+	"errors"
+	"iter"
+	"maps"
+>>>>>>> e1cf3253c2 (iptables: keep previous TPROXY rules during agent restart)
 	"os"
 	"testing"
 
@@ -29,7 +35,24 @@ import (
 	"github.com/cilium/cilium/pkg/u8proto"
 )
 
+<<<<<<< HEAD
 func proxyForTest(t *testing.T, envoyIntegration *envoyProxyIntegration) *Proxy {
+=======
+type recordingProxyDatapath struct {
+	*iptables.Manager
+	rules map[string]uint16
+}
+
+func (d *recordingProxyDatapath) InstallProxyRules(port uint16, name string) {
+	d.rules[name] = port
+}
+
+func (d *recordingProxyDatapath) RestoredProxyPorts() iter.Seq2[string, uint16] {
+	return maps.All(d.rules)
+}
+
+func proxyForTest(t *testing.T, envoyIntegration *envoyProxyIntegration) (*Proxy, *recordingProxyDatapath) {
+>>>>>>> e1cf3253c2 (iptables: keep previous TPROXY rules during agent restart)
 	var drm *reconciler.DesiredRouteManager
 	hive.New(
 		reconciler.TableCell,
